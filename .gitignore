@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# 构建产物（由 build.sh 重新生成）
+build/
+*.app/
+*.zip
+
+# 本地测试与临时文件
+*.tmp
+/tmp/
+
+# Xcode / SwiftPM
+DerivedData/
+*.xcuserstate
