@@ -955,7 +955,9 @@ struct ContentView: View {
 // MARK: - 应用内更新（下载直链写死，更新可选，数据不丢）
 
 enum UpdateChecker {
-    static let currentVersion = "1.0"
+    static var currentVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
+    }
     static let repo = "Like6666666666/safari-data-exporter"
     static let latestKnown = "1.1"
     static let page = "https://github.com/Like6666666666/safari-data-exporter/releases/latest"
