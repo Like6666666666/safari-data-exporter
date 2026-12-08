@@ -1038,6 +1038,7 @@ enum UpdateChecker {
 
         switch alert.runModal() {
         case .alertFirstButtonReturn:
+            backUpLibrary()
             if let url = URL(string: downloadURL(version)) {
                 NSWorkspace.shared.open(url)
             }
@@ -1055,6 +1056,16 @@ enum UpdateChecker {
         alert.alertStyle = .informational
         alert.addButton(withTitle: "好")
         alert.runModal()
+    }
+
+    /// 下载前把书签整理数据复制一份，覆盖安装万一没读到也能找回
+    static func backUpLibrary() {
+        let fm = FileManager.default
+        let src = BookmarkLibraryStore.fileURL
+        guard fm.fileExists(atPath: src.path) else { return }
+        let dst = BookmarkLibraryStore.directoryURL
+            .appendingPathComponent("bookmarks-library.backup.json")
+        try? fm.copyItem(at: src, to: dst)
     }
 }
 
