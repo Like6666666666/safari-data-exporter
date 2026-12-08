@@ -959,7 +959,7 @@ enum UpdateChecker {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0"
     }
     static let repo = "Like6666666666/safari-data-exporter"
-    static let latestKnown = "1.1"
+    static let latestKnown = "1.2"
     static let page = "https://github.com/Like6666666666/safari-data-exporter/releases/latest"
     static let skipKey = "safariExporter.update.skip"
     static let remindKey = "safariExporter.update.remindAt"
