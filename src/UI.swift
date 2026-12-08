@@ -7,6 +7,7 @@
 
 import SwiftUI
 import AppKit
+import Foundation
 
 // MARK: - 状态
 
@@ -951,9 +952,120 @@ struct ContentView: View {
     }
 }
 
+// MARK: - 应用内更新（下载直链写死，更新可选，数据不丢）
+
+enum UpdateChecker {
+    static let currentVersion = "1.0"
+    static let repo = "Like6666666666/safari-data-exporter"
+    static let latestKnown = "1.1"
+    static let page = "https://github.com/Like6666666666/safari-data-exporter/releases/latest"
+    static let skipKey = "safariExporter.update.skip"
+    static let remindKey = "safariExporter.update.remindAt"
+
+    /// 固定直链：发布包命名规则写死在程序里，用户不可改
+    static func downloadURL(_ version: String) -> String {
+        let v = version.hasPrefix("v") ? String(version.dropFirst()) : version
+        return "https://github.com/\(repo)/releases/download/v\(v)/SafariDataExporter-v\(v).zip"
+    }
+
+    static func isNewer(_ a: String, _ b: String) -> Bool {
+        func parts(_ s: String) -> [Int] {
+            s.split(separator: ".").compactMap { Int($0.filter { $0.isNumber }) }
+        }
+        var x = parts(a), y = parts(b)
+        while x.count < 3 { x.append(0) }
+        while y.count < 3 { y.append(0) }
+        for i in 0..<3 {
+            if x[i] != y[i] { return x[i] > y[i] }
+        }
+        return false
+    }
+
+    static func shouldPrompt(_ version: String) -> Bool {
+        let d = UserDefaults.standard
+        if let skip = d.string(forKey: skipKey), skip == version { return false }
+        let remind = d.double(forKey: remindKey)
+        if remind > 0 && Date().timeIntervalSince1970 * 1000 < remind { return false }
+        return true
+    }
+
+    /// - Parameter interactive: true 为手动点「检查更新」，false 为启动时静默检查
+    static func check(interactive: Bool) {
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 10
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("SafariDataExporter-Updater", forHTTPHeaderField: "User-Agent")
+
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            var version = latestKnown
+            var notes = ""
+            var pageURL = page
+            if let data = data,
+               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let tag = obj["tag_name"] as? String, !tag.isEmpty {
+                    version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+                }
+                notes = (obj["body"] as? String) ?? ""
+                if let html = obj["html_url"] as? String, !html.isEmpty { pageURL = html }
+            }
+
+            DispatchQueue.main.async {
+                if !isNewer(version, currentVersion) {
+                    if interactive { infoAlert("已是最新版本 v\(currentVersion)",
+                        "下载源：\(repo) Releases（直链已内置）") }
+                    return
+                }
+                if !shouldPrompt(version) { return }
+                prompt(version: version, notes: notes, page: pageURL)
+            }
+        }.resume()
+    }
+
+    static func prompt(version: String, notes: String, page pageURL: String) {
+        let alert = NSAlert()
+        alert.messageText = "发现新版本 v\(version)（当前 v\(currentVersion)）"
+        var body = notes.isEmpty ? "" : String(notes.prefix(500)) + "\n\n"
+        body += "更新只替换程序本体，导出的文件与书签整理数据都在本机，不会被清空。\n"
+        body += "安装包直链：\(downloadURL(version))"
+        alert.informativeText = body
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "下载更新")
+        alert.addButton(withTitle: "以后再说")
+        alert.addButton(withTitle: "跳过此版本")
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if let url = URL(string: downloadURL(version)) {
+                NSWorkspace.shared.open(url)
+            }
+        case .alertThirdButtonReturn:
+            UserDefaults.standard.set(version, forKey: skipKey)
+        default:
+            UserDefaults.standard.set(Date().timeIntervalSince1970 * 1000 + 24 * 3600 * 1000, forKey: remindKey)
+        }
+    }
+
+    static func infoAlert(_ title: String, _ body: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = body
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+    }
+}
+
 // MARK: - App 入口
 
 struct ExporterApp: App {
+
+    init() {
+        // 启动 3 秒后静默检查一次；只有发现新版本才会弹窗，可选择稍后/跳过
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            UpdateChecker.check(interactive: false)
+        }
+    }
 
     var body: some Scene {
         WindowGroup("Safari 数据导出器") {
@@ -963,6 +1075,11 @@ struct ExporterApp: App {
         .defaultSize(width: 1080, height: 720)
         .commands {
             CommandGroup(replacing: .newItem) { }
+            CommandGroup(after: .appInfo) {
+                Button("检查更新…") {
+                    UpdateChecker.check(interactive: true)
+                }
+            }
             CommandGroup(after: .toolbar) {
                 Button("刷新数据") {
                     NotificationCenter.default.post(name: .init("SafariExporterRefresh"), object: nil)
